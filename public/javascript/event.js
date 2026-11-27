@@ -119,6 +119,41 @@ function speakEquipmentMovement(type, equipmentName) {
     window.speechSynthesis.speak(utterance);
 }
 
+function getEquipmentConflictTitle(error, response) {
+    const explicitTitle = String(error?.title || error?.conflictTitle || '').trim();
+    if (explicitTitle) return explicitTitle;
+
+    if (error?.code === 'FUTURE_AVAILABILITY_WARNING') {
+        return 'Atenção: disponibilidade futura';
+    }
+    if (error?.conflict) {
+        return 'Conflito de disponibilidade';
+    }
+    if (Number(response?.status) === 409) {
+        return 'Conflito na saída do equipamento';
+    }
+
+    return '';
+}
+
+function speakEquipmentConflict(title) {
+    const conflictTitle = String(title || '').trim();
+    if (!conflictTitle || !movementAudioPreferences.saida || !supportsMovementAudio()) return;
+
+    const utterance = new SpeechSynthesisUtterance(`Deu um problema: ${conflictTitle}`);
+    utterance.lang = 'pt-BR';
+    utterance.rate = 1;
+    utterance.pitch = 1;
+    utterance.volume = 1;
+
+    const portugueseVoice = window.speechSynthesis.getVoices()
+        .find((voice) => String(voice.lang || '').toLowerCase().startsWith('pt-br'));
+    if (portugueseVoice) utterance.voice = portugueseVoice;
+
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+}
+
 function waitForMovementRetry(delayMs) {
     return new Promise((resolve) => setTimeout(resolve, delayMs));
 }
@@ -2007,8 +2042,8 @@ function renderEntradaOtherItemTable() {
                     : isComplete
                     ? '<span class="cable-entry-done" title="Entrada concluída">✅</span>'
                     : isQuoteItem
-                        ? `<button type="button" class="btn-primary" onclick="registerQuoteOtherItemEntrada(${item.quote_item_id}, ${spaceArg})">Registrar</button>`
-                        : `<button type="button" class="btn-primary" onclick="registerOtherItemEntrada(${item.item_id}, ${spaceArg})">Registrar</button>`}
+                        ? `<button type="button" class="btn-primary" onclick="registerQuoteOtherItemEntrada(${item.quote_item_id}, ${spaceArg}, true)">Registrar entrada total</button> <button type="button" class="btn-secondary" onclick="registerQuoteOtherItemEntrada(${item.quote_item_id}, ${spaceArg})">Registrar quantidade</button>`
+                        : `<button type="button" class="btn-primary" onclick="registerOtherItemEntrada(${item.item_id}, ${spaceArg}, true)">Registrar entrada total</button> <button type="button" class="btn-secondary" onclick="registerOtherItemEntrada(${item.item_id}, ${spaceArg})">Registrar quantidade</button>`}
             </td>
         `;
         tbody.appendChild(row);
@@ -2248,6 +2283,15 @@ function renderList(id, list, status, isEntrada = false, useDynamicStatus = fals
                     ? `<span class="status-text emoji-status ${isReturned ? 'returned' : ''}">${isReturned ? '✅' : displayStatus}</span>`
                     : `<span class="status-dot ${isReturned ? 'returned' : ''}"></span><span class="status-text ${isReturned ? 'returned' : ''}">${displayStatus}</span>`}
             </div>`;
+        if (id === 'entradaList') {
+            const entryButton = document.createElement('button');
+            entryButton.type = 'button';
+            entryButton.className = 'btn-primary';
+            entryButton.textContent = 'Registrar entrada';
+            entryButton.setAttribute('aria-label', `Registrar entrada de ${eq.name || 'equipamento'}`);
+            entryButton.addEventListener('click', () => registerEquipmentEntrada(equipmentId, eq.space_id));
+            card.appendChild(entryButton);
+        }
         container.appendChild(card);
     });
 }
@@ -2597,6 +2641,20 @@ function applyOptimisticEquipmentMovement(type, equipment, spaceId = null) {
     renderSpaceControls();
 }
 
+async function registerEquipmentEntrada(equipmentId, spaceId = null) {
+    const normalizedSpaceId = normalizeSpaceId(spaceId);
+    const equipment = entradaEquipments.find((entry) => (
+        Number(entry.id) === Number(equipmentId) && isSameSpace(entry.space_id, normalizedSpaceId)
+    ));
+
+    if (!equipment) {
+        showMsg(document.getElementById('entradaMessage'), 'Equipamento não encontrado na lista de pendências.', 'error');
+        return;
+    }
+
+    await process('entrada', equipment.barcode, 'entradaMessage', `Entrada registrada: ${equipment.name}`);
+}
+
 function resolveEntradaEquipmentSpaceId(barcode) {
     const normalizedBarcode = String(barcode || '').trim().toLowerCase();
     if (!normalizedBarcode) return null;
@@ -2622,6 +2680,9 @@ async function process(type, barcode, messageId = null, successMessage = null) {
 
         if (!save.ok) {
             const error = await save.json().catch(() => ({}));
+            if (type === 'saida') {
+                speakEquipmentConflict(getEquipmentConflictTitle(error, save));
+            }
             if (error.code === 'FUTURE_AVAILABILITY_WARNING' && error.requiresConfirmation === true) {
                 const confirmed = await confirmFutureAvailabilityWarning(
                     error.warning || error.conflict,
@@ -2638,6 +2699,9 @@ async function process(type, barcode, messageId = null, successMessage = null) {
                 });
                 if (!save.ok) {
                     const confirmedError = await save.json().catch(() => ({}));
+                    if (type === 'saida') {
+                        speakEquipmentConflict(getEquipmentConflictTitle(confirmedError, save));
+                    }
                     showMsg(msgEl, confirmedError.message || 'Operação não permitida', 'error');
                     return;
                 }
@@ -2824,14 +2888,14 @@ async function registerCableEntrada(cableId, spaceId = null) {
     }
 }
 
-async function registerOtherItemEntrada(itemId, spaceId = null) {
+async function registerOtherItemEntrada(itemId, spaceId = null, registerAll = false) {
     const normalizedSpaceId = normalizeSpaceId(spaceId);
     const quantityInput = document.getElementById(`entradaOtherItemQty_${itemId}_${getSpaceKey(normalizedSpaceId)}`);
     const msgEl = document.getElementById('entradaOtherItemMessage');
     const item = entradaOtherItems.find((entry) => (
         Number(entry.item_id) === Number(itemId) && isSameSpace(entry.space_id, normalizedSpaceId)
     ));
-    const quantity = Number(quantityInput?.value);
+    const quantity = registerAll ? Number(item?.final) : Number(quantityInput?.value);
 
     if (!item) {
         showMsg(msgEl, 'Item não encontrado.', 'error');
@@ -2863,6 +2927,7 @@ async function registerOtherItemEntrada(itemId, spaceId = null) {
 
         if (quantityInput) quantityInput.value = '';
         showMsg(msgEl, `Entrada registrada: ${item.name} x${quantity}`, 'success');
+        speakEquipmentMovement('entrada', `${item.name} x${quantity}`);
         await Promise.all([loadAvailableOtherItems(), loadOtherItemSaidaHistory(), loadEntradaOtherItems(), loadConferenciaOtherItems()]);
     } catch (error) {
         console.error(error);
@@ -2906,7 +2971,7 @@ async function registerQuoteOtherItemSaida(quoteItemId, spaceId = null) {
     }
 }
 
-async function registerQuoteOtherItemEntrada(quoteItemId, spaceId = null) {
+async function registerQuoteOtherItemEntrada(quoteItemId, spaceId = null, registerAll = false) {
     const normalizedSpaceId = normalizeSpaceId(spaceId);
     const inputId = `entradaOtherItemQty_quote_${quoteItemId}_${getSpaceKey(normalizedSpaceId)}`;
     const quantityInput = document.getElementById(inputId);
@@ -2916,7 +2981,7 @@ async function registerQuoteOtherItemEntrada(quoteItemId, spaceId = null) {
         && Number(entry.quote_item_id) === Number(quoteItemId)
         && isSameSpace(entry.space_id, normalizedSpaceId)
     ));
-    const quantity = Number(quantityInput?.value);
+    const quantity = registerAll ? Number(item?.final) : Number(quantityInput?.value);
 
     if (!item) {
         showMsg(msgEl, 'Item avulso não encontrado.', 'error');
@@ -2944,6 +3009,7 @@ async function registerQuoteOtherItemEntrada(quoteItemId, spaceId = null) {
         }
 
         showMsg(msgEl, `Entrada registrada: ${item.name} x${quantity}`, 'success');
+        speakEquipmentMovement('entrada', `${item.name} x${quantity}`);
         await Promise.all([loadOtherItemSaidaHistory(), loadEntradaOtherItems()]);
     } catch (error) {
         console.error(error);
