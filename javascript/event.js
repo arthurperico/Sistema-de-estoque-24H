@@ -1946,7 +1946,17 @@ async function loadEntradaEquipments() {
 }
 
 function renderEntradaEquipmentList() {
-    renderList('entradaList', entradaEquipments, 'Pendente', true);
+    filterEntradaList();
+}
+
+function filterEntradaList() {
+    const search = (document.getElementById('entradaSearch')?.value || '').trim().toLocaleLowerCase('pt-BR');
+    const filteredEquipments = entradaEquipments.filter((equipment) => (
+        String(equipment.name || '').toLocaleLowerCase('pt-BR').includes(search)
+        || String(equipment.barcode || '').toLocaleLowerCase('pt-BR').includes(search)
+    ));
+
+    renderList('entradaList', filteredEquipments, 'Pendente', true);
 }
 
 async function loadEntradaCables() {
@@ -2314,7 +2324,7 @@ function renderList(id, list, status, isEntrada = false, useDynamicStatus = fals
         if (id === 'entradaList') {
             const entryButton = document.createElement('button');
             entryButton.type = 'button';
-            entryButton.className = 'btn-primary';
+            entryButton.className = 'btn-primary entrada-entry-button';
             entryButton.textContent = 'Registrar entrada';
             entryButton.setAttribute('aria-label', `Registrar entrada de ${eq.name || 'equipamento'}`);
             entryButton.addEventListener('click', () => registerEquipmentEntrada(equipmentId, eq.space_id));

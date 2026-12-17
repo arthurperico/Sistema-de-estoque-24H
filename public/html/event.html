@@ -143,6 +143,10 @@
 
                 <div class="equipment-list">
                     <h3>Equipamentos pendentes</h3>
+                    <div class="conference-filter">
+                        <input type="search" id="entradaSearch" oninput="filterEntradaList()" placeholder="Pesquisar por patrimônio ou nome..." aria-label="Pesquisar equipamentos pendentes por patrimônio ou nome">
+                        <button type="button" class="btn-secondary" onclick="filterEntradaList()">Pesquisar</button>
+                    </div>
                     <div id="entradaList" class="list-container"></div>
                 </div>
             </div>

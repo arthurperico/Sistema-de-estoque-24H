@@ -885,6 +885,21 @@ body.scheduled-event-mode .saida-equipment-layout {
     margin-bottom: 3px;
     font-size: 0.98rem;
     line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.equipment-card .equipment-info {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.entrada-entry-button {
+    flex: 0 1 150px;
+    min-width: 118px;
+    max-width: 150px;
+    white-space: normal;
+    line-height: 1.2;
+    padding: 10px 12px;
 }
 
 .equipment-info p {
