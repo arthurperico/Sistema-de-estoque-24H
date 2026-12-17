@@ -888,15 +888,27 @@ body.scheduled-event-mode .saida-equipment-layout {
     overflow-wrap: anywhere;
 }
 
-.equipment-card .equipment-info {
-    flex: 1 1 0;
-    min-width: 0;
+#entradaList .equipment-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-content: stretch;
+    align-items: start;
 }
 
-.entrada-entry-button {
-    flex: 0 1 150px;
-    min-width: 118px;
-    max-width: 150px;
+#entradaList .equipment-card .equipment-info {
+    min-width: 0;
+    width: 100%;
+}
+
+#entradaList .equipment-card .status-indicator {
+    flex-direction: row;
+    justify-self: start;
+}
+
+#entradaList .entrada-entry-button {
+    width: 100%;
+    min-width: 0;
+    max-width: 160px;
     white-space: normal;
     line-height: 1.2;
     padding: 10px 12px;
